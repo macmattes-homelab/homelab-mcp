@@ -1,0 +1,4 @@
+# Abhängigkeiten für den Homelab-MCP-Server.
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+mcp>=2
+httpx>=0.27

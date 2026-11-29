@@ -1,0 +1,39 @@
+# Gitea Actions: Lint + Syntax-Check des MCP-Servers.
+name: "Tests"
+
+"on":
+  - push
+  - pull_request
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ secrets.GITEA_TOKEN }}
+        run: |
+          set -e
+          # PR-Refs (refs/pull/<N>/head) überleben den Squash-Merge (Branch-Löschung).
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            prnum="$(printf '%s' "${GITHUB_REF:-}" | sed -nE 's#refs/pull/([0-9]+)/.*#\1#p')"
+            [ -n "${prnum}" ] || prnum="${{ github.event.pull_request.number }}"
+            ref="refs/pull/${prnum}/head"
+          else
+            ref="refs/heads/${GITHUB_REF_NAME}"
+          fi
+          remote_url="https://git:${TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          git init 2>/dev/null || true
+          git remote set-url origin "${remote_url}" 2>/dev/null || git remote add origin "${remote_url}"
+          git fetch --depth 1 origin "${ref}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Lint + Tests
+        run: |
+          set -e
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install --quiet ruff pytest -r requirements.txt
+          /tmp/venv/bin/ruff check homelab_mcp.py tests/
+          /tmp/venv/bin/python -m py_compile homelab_mcp.py
+          /tmp/venv/bin/python -m pytest -q
+          echo "✅ ok"
